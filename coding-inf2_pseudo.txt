@@ -1,0 +1,662 @@
+ALGORITHM InfluenceScope Social Media Analytics
+
+BEGIN
+
+FUNCTION getFilePath()
+    CREATE dialog window "Enter File Path" with size 500x200
+    SET dialog background to light gray (245, 245, 245)
+    
+    DISPLAY text "Enter CSV File Path:" at position (250, 30)
+        with size 12, bold style
+    
+    DISPLAY instructions "Enter the full path to your CSV file" at (250, 55)
+        with size 9, gray color
+    
+    CREATE input box at position (250, 90) with width 50
+    SET input box fill to white
+    
+    CREATE OK button as rectangle from (150, 130) to (230, 165)
+    SET OK button fill to green (34, 87, 50)
+    SET OK button outline to dark green (25, 65, 38)
+    DISPLAY "OK" text at (190, 147.5) in white, bold, size 11
+    
+    CREATE Cancel button as rectangle from (270, 130) to (350, 165)
+    SET Cancel button fill to light gray
+    SET Cancel button outline to gray
+    DISPLAY "Cancel" text at (310, 147.5) in dark gray, bold, size 11
+    
+    SET filePath to NULL
+    
+    REPEAT
+        WAIT for mouse click
+        GET x coordinate of click
+        GET y coordinate of click
+        
+        IF x is between 150 and 230 AND y is between 130 and 165 THEN
+            SET filePath to text from input box
+            EXIT loop
+        END IF
+        
+        IF x is between 270 and 350 AND y is between 130 and 165 THEN
+            SET filePath to NULL
+            EXIT loop
+        END IF
+    UNTIL forever
+    
+    CLOSE dialog window
+    RETURN filePath
+END FUNCTION
+
+
+FUNCTION validateHeaders(headers)
+    SET required to list ['Date', 'Platform', 'Followers', 'Posts',
+                         'Likes', 'Comments', 'Shares', 'Reach', 'AdSpendEUR']
+    
+    FOR EACH column IN required DO
+        IF column is NOT IN headers THEN
+            RETURN FALSE
+        END IF
+    END FOR
+    
+    RETURN TRUE
+END FUNCTION
+
+
+FUNCTION readData(filePath)
+    TRY
+        OPEN file at filePath for reading as infile
+        CREATE CSV dictionary reader from infile
+        GET fieldnames from reader as headers
+        
+        IF validateHeaders(headers) is FALSE THEN
+            CLOSE infile
+            RETURN NULL, "Invalid CSV structure: Missing required columns"
+        END IF
+        
+        SET data to empty list
+        
+        FOR EACH row IN reader DO
+            TRY
+                CREATE record dictionary with:
+                    Date = row['Date']
+                    Platform = row['Platform']
+                    Followers = CONVERT row['Followers'] to integer
+                    Posts = CONVERT row['Posts'] to integer
+                    Likes = CONVERT row['Likes'] to integer
+                    Comments = CONVERT row['Comments'] to integer
+                    Shares = CONVERT row['Shares'] to integer
+                    Reach = CONVERT row['Reach'] to integer
+                    AdSpendEUR = CONVERT row['AdSpendEUR'] to float
+                
+                APPEND record to data
+                
+            CATCH ValueError
+                CLOSE infile
+                RETURN NULL, "Data validation error"
+            END TRY
+        END FOR
+        
+        CLOSE infile
+        
+        IF length of data equals 0 THEN
+            RETURN NULL, "CSV file is empty"
+        END IF
+        
+        RETURN data, NULL
+        
+    CATCH FileNotFoundError
+        RETURN NULL, "File not found"
+    END TRY
+END FUNCTION
+
+
+FUNCTION engagementRate(likes, comments, shares, reach)
+    IF reach equals 0 THEN
+        RETURN 0.0
+    END IF
+    
+    SET total to likes + comments + shares
+    RETURN (total divided by reach) multiplied by 100
+END FUNCTION
+
+
+FUNCTION followerGrowth(current, previous)
+    IF previous equals 0 THEN
+        RETURN 0.0
+    END IF
+    
+    RETURN ((current minus previous) divided by previous) multiplied by 100
+END FUNCTION
+
+
+FUNCTION adEfficiency(reach, adSpend)
+    IF adSpend equals 0 THEN
+        RETURN 0.0
+    END IF
+    
+    RETURN reach divided by adSpend
+END FUNCTION
+
+
+FUNCTION computeMetrics(data)
+    SORT data by Platform then by Date, store in sortedData
+    
+    CREATE empty dictionary prevFollowers
+    
+    FOR EACH record IN sortedData DO
+        SET platform to record['Platform']
+        
+        SET record['EngagementRate'] to result of engagementRate(
+            record['Likes'],
+            record['Comments'],
+            record['Shares'],
+            record['Reach']
+        )
+        
+        IF platform exists IN prevFollowers THEN
+            SET record['FollowerGrowth'] to result of followerGrowth(
+                record['Followers'],
+                prevFollowers[platform]
+            )
+        ELSE
+            SET record['FollowerGrowth'] to 0.0
+        END IF
+        
+        SET record['AdEfficiency'] to result of adEfficiency(
+            record['Reach'],
+            record['AdSpendEUR']
+        )
+        
+        SET prevFollowers[platform] to record['Followers']
+    END FOR
+    
+    RETURN sortedData
+END FUNCTION
+
+
+FUNCTION getVariables(data)
+    IF data is empty OR length of data equals 0 THEN
+        RETURN empty list
+    END IF
+    
+    RETURN ['Date', 'Platform', 'Followers', 'Posts', 'Likes',
+            'Comments', 'Shares', 'Reach', 'AdSpendEUR',
+            'EngagementRate', 'FollowerGrowth', 'AdEfficiency']
+END FUNCTION
+
+
+FUNCTION createWindow() ### main window
+    CREATE graphics window "InfluenceScope - Social Media Analytics" with size 900x700
+    SET window background to dark green (34, 87, 50)
+    
+    CALL drawField(window)
+    
+    RETURN window
+END FUNCTION
+
+
+FUNCTION drawField(win) # background the soccor field
+    CREATE border rectangle from (50, 130) to (850, 630)
+    SET border outline to white with width 3
+    DRAW border on window
+    
+    CREATE center line from (450, 130) to (450, 630)
+    SET line color to white with width 2
+    DRAW line on window
+    
+    CREATE center circle at (450, 380) with radius 60
+    SET circle outline to white with width 2
+    DRAW circle on window
+    
+    CREATE center spot circle at (450, 380) with radius 3
+    SET spot fill and outline to white
+    DRAW spot on window
+    
+    CREATE left penalty box from (50, 255) to (180, 505)
+    SET outline to white with width 2
+    DRAW on window
+    
+    CREATE right penalty box from (720, 255) to (850, 505)
+    SET outline to white with width 2
+    DRAW on window
+    
+    CREATE left goal from (50, 320) to (120, 440)
+    SET outline to white with width 2
+    DRAW on window
+    
+    CREATE right goal from (780, 320) to (850, 440)
+    SET outline to white with width 2
+    DRAW on window
+    
+    SET corners to [(50, 130), (850, 130), (50, 630), (850, 630)]
+    FOR EACH corner IN corners DO
+        CREATE arc circle at corner with radius 15
+        SET outline to white with width 2
+        DRAW arc on window
+    END FOR
+END FUNCTION
+
+
+FUNCTION drawTitle(win)
+    CREATE title background rectangle from (0, 0) to (900, 90)
+    SET fill to black (0, 0, 0)
+    SET outline to empty
+    DRAW on window
+    
+    CREATE title text "InfluenceScope" at (450, 35)
+    SET size to 28, style to bold, color to white
+    DRAW on window
+    
+    CREATE subtitle text "Social Media Analytics Dashboard" at (450, 65)
+    SET size to 12, color to gray (200, 200, 200)
+    DRAW on window
+END FUNCTION
+
+
+FUNCTION createButton(win, center, width, height, label)
+    GET x coordinate from center
+    GET y coordinate from center
+    
+    CREATE button rectangle from 
+        (x minus width/2, y minus height/2) to 
+        (x plus width/2, y plus height/2)
+    SET fill to white
+    SET outline to gray (100, 100, 100) with width 1
+    DRAW button on window
+    
+    CREATE text at center with label
+    SET size to 11, style to bold, color to dark gray (50, 50, 50)
+    DRAW text on window
+    
+    RETURN button, text
+END FUNCTION
+
+
+FUNCTION createStyledButton(win, center, width, height, label)
+    GET x coordinate from center
+    GET y coordinate from center
+    
+    CREATE button rectangle from 
+        (x minus width/2, y minus height/2) to 
+        (x plus width/2, y plus height/2)
+    SET fill to green (34, 87, 50)
+    SET outline to dark green (25, 65, 38) with width 2
+    DRAW button on window
+    
+    CREATE text at center with label
+    SET size to 12, style to bold, color to white
+    DRAW text on window
+    
+    RETURN button, text
+END FUNCTION
+
+
+FUNCTION clicked(button, clickPoint)
+    GET first corner point p1 from button
+    GET second corner point p2 from button
+    GET x coordinate from clickPoint
+    GET y coordinate from clickPoint
+    
+    IF x is between p1.x and p2.x AND y is between p1.y and p2.y THEN
+        RETURN TRUE
+    ELSE
+        RETURN FALSE
+    END IF
+END FUNCTION
+
+
+FUNCTION showMessage(win, message, yPos, color)
+    CREATE message text at position (450, yPos) with content message
+    SET size to 10
+    SET color to specified color
+    DRAW message on window
+    RETURN message object
+END FUNCTION
+
+
+FUNCTION clearMessages(messages)
+    FOR EACH msg IN messages DO
+        IF msg is not NULL THEN
+            UNDRAW msg from window
+        END IF
+    END FOR
+END FUNCTION
+
+
+FUNCTION selectVariables(variables)
+    CREATE selection window "Select Variables (Max 3)" with size 450x550
+    SET background to light gray (245, 245, 245)
+    
+    CREATE title background from (0, 0) to (450, 60)
+    SET fill to green (34, 87, 50)
+    DRAW on window
+    
+    CREATE title text "Select up to 3 variables:" at (225, 30)
+    SET size to 14, style to bold, color to white
+    DRAW on window
+    
+    CREATE empty list checkboxes
+    CREATE empty list states
+    SET yStart to 90
+    
+    FOR i FROM 0 TO length of variables minus 1 DO
+        SET y to yStart plus (i times 35)
+        
+        CREATE box rectangle from (30, y-10) to (50, y+10)
+        SET fill to white
+        SET outline to green (34, 87, 50) with width 2
+        DRAW box on window
+        
+        CREATE label text with variables[i] at (240, y)
+        SET size to 11, color to dark gray (50, 50, 50)
+        DRAW label on window
+        
+        APPEND box to checkboxes
+        APPEND FALSE to states
+    END FOR
+    
+    CREATE confirm button at (225, 510) with size 140x35 labeled "Confirm"
+    
+    CREATE empty message text at (225, 470)
+    SET size to 10, color to red
+    DRAW message on window
+    
+    CREATE empty list selected
+    
+    REPEAT
+        WAIT for mouse click
+        
+        IF click is on confirm button THEN
+            CLEAR selected list
+            FOR i FROM 0 TO length of states minus 1 DO
+                IF states[i] is TRUE THEN
+                    APPEND variables[i] to selected
+                END IF
+            END FOR
+            
+            IF length of selected equals 0 THEN
+                SET message text to "Please select at least one variable"
+            ELSE
+                EXIT loop
+            END IF
+        END IF
+        
+        FOR i FROM 0 TO length of checkboxes minus 1 DO
+            IF click is on checkboxes[i] THEN
+                SET count to 0
+                FOR EACH state IN states DO
+                    IF state is TRUE THEN
+                        INCREMENT count
+                    END IF
+                END FOR
+                
+                IF states[i] is TRUE THEN
+                    SET states[i] to FALSE
+                    SET checkboxes[i] fill to white
+                    CLEAR message text
+                ELSE IF count is less than 3 THEN
+                    SET states[i] to TRUE
+                    SET checkboxes[i] fill to green (34, 87, 50)
+                    CLEAR message text
+                ELSE
+                    SET message text to "Maximum 3 variables allowed"
+                END IF
+            END IF
+        END FOR
+    UNTIL forever
+    
+    CLOSE selection window
+    RETURN selected
+END FUNCTION
+
+
+FUNCTION selectVisualization()
+    CREATE visualization window "Choose Visualization Type" with size 450x350
+    SET background to light gray (245, 245, 245)
+    
+    CREATE title background from (0, 0) to (450, 60)
+    SET fill to green (34, 87, 50)
+    DRAW on window
+    
+    CREATE title text "Select Visualization Type:" at (225, 30)
+    SET size to 14, style to bold, color to white
+    DRAW on window
+    
+    CREATE bar chart button at (225, 120) with size 220x45 labeled "Bar Chart"
+    CREATE line chart button at (225, 190) with size 220x45 labeled "Line Chart"
+    CREATE scatter plot button at (225, 260) with size 220x45 labeled "Scatter Plot"
+    
+    SET vizType to NULL
+    
+    REPEAT
+        WAIT for mouse click
+        
+        IF click is on bar chart button THEN
+            SET vizType to 'bar'
+            EXIT loop
+        ELSE IF click is on line chart button THEN
+            SET vizType to 'line'
+            EXIT loop
+        ELSE IF click is on scatter plot button THEN
+            SET vizType to 'scatter'
+            EXIT loop
+        END IF
+    UNTIL forever
+    
+    CLOSE visualization window
+    RETURN vizType
+END FUNCTION
+
+
+FUNCTION preparePlotData(data, variables)
+    CREATE empty dictionary plotData
+    
+    FOR EACH var IN variables DO
+        SET plotData[var] to empty list
+    END FOR
+    
+    FOR EACH record IN data DO
+        FOR EACH var IN variables DO
+            IF var exists IN record THEN
+                APPEND record[var] to plotData[var]
+            END IF
+        END FOR
+    END FOR
+    
+    RETURN plotData
+END FUNCTION
+
+
+FUNCTION createPlot(data, variables, vizType)
+    SET plotData to result of preparePlotData(data, variables)
+    
+    CREATE new plot figure with size 12x6
+    
+    IF vizType equals 'bar' THEN
+        CALL makeBarChart(plotData, variables)
+    ELSE IF vizType equals 'line' THEN
+        CALL makeLineChart(plotData, variables)
+    ELSE IF vizType equals 'scatter' THEN
+        CALL makeScatterPlot(plotData, variables)
+    END IF
+    
+    DISPLAY plot without blocking
+END FUNCTION
+
+
+FUNCTION makeBarChart(plotData, variables)
+    CREATE x range from 0 to length of plotData[variables[0]]
+    CALCULATE width as 0.8 divided by number of variables
+    
+    FOR i FROM 0 TO length of variables minus 1 DO
+        CALCULATE offset as width times i
+        CREATE empty list xPos
+        FOR EACH pos IN x DO
+            APPEND pos plus offset to xPos
+        END FOR
+        DRAW bar chart with xPos, plotData[variables[i]], 
+            width, label variables[i], transparency 0.8
+    END FOR
+    
+    SET x-axis label to 'Records'
+    SET y-axis label to 'Values'
+    SET title to 'Social Media Metrics - Bar Chart'
+    DISPLAY legend
+    DISPLAY grid
+END FUNCTION
+
+
+FUNCTION makeLineChart(plotData, variables)
+    CREATE x range from 0 to length of plotData[variables[0]]
+    
+    FOR EACH var IN variables DO
+        DRAW line plot with x, plotData[var], 
+            marker 'o', label var, line width 2
+    END FOR
+    
+    SET x-axis label to 'Records'
+    SET y-axis label to 'Values'
+    SET title to 'Social Media Metrics - Line Chart'
+    DISPLAY legend
+    DISPLAY grid
+END FUNCTION
+
+
+FUNCTION makeScatterPlot(plotData, variables)
+    IF length of variables equals 1 THEN
+        CREATE x range from 0 to length of plotData[variables[0]]
+        DRAW scatter plot with x, plotData[variables[0]], 
+            transparency 0.6, size 100
+        SET x-axis label to 'Record Index'
+        SET y-axis label to variables[0]
+        
+    ELSE IF length of variables equals 2 THEN
+        DRAW scatter plot with plotData[variables[0]], plotData[variables[1]], 
+            transparency 0.6, size 100
+        SET x-axis label to variables[0]
+        SET y-axis label to variables[1]
+        
+    ELSE
+        DRAW scatter plot with 
+            x data: plotData[variables[0]],
+            y data: plotData[variables[1]],
+            color data: plotData[variables[2]],
+            transparency 0.6, size 100, colormap 'viridis'
+        SET x-axis label to variables[0]
+        SET y-axis label to variables[1]
+        ADD color bar with label variables[2]
+    END IF
+    
+    SET title to 'Social Media Metrics - Scatter Plot'
+    DISPLAY grid
+END FUNCTION
+
+######
+###  the program work
+#########
+FUNCTION main()
+    SET win to result of createWindow()
+    CALL drawTitle(win)
+    
+    SET yStart to 240
+    SET spacing to 60
+    
+    CREATE "Load CSV File" button at (450, yStart) with size 220x40
+    CREATE "Pick Variables" button at (450, yStart+spacing) with size 220x40
+    CREATE "Choose Visualization" button at (450, yStart+spacing*2) with size 220x40
+    CREATE "Plot" button at (450, yStart+spacing*3) with size 220x40
+    CREATE "Swap File" button at (450, yStart+spacing*4) with size 220x40
+    CREATE "Exit" button at (450, yStart+spacing*5) with size 220x40
+    
+    SET data to NULL
+    SET selectedVars to NULL
+    SET selectedViz to NULL
+    CREATE empty list messages
+    
+    REPEAT
+        WAIT for mouse click
+        
+        CALL clearMessages(messages)
+        CLEAR messages list
+        
+        IF click is on Load CSV File button THEN
+            SET filePath to result of getFilePath()
+            
+            IF filePath is not NULL THEN
+                SET rawData, error to result of readData(filePath)
+                
+                IF error is not NULL THEN
+                    DISPLAY error message in red at position 650
+                    ADD message to messages
+                ELSE
+                    SET data to result of computeMetrics(rawData)
+                    DISPLAY success message with record count in white at 650
+                    ADD message to messages
+                    SET selectedVars to NULL
+                    SET selectedViz to NULL
+                END IF
+            ELSE
+                DISPLAY "No file selected" in yellow at 650
+                ADD message to messages
+            END IF
+            
+        ELSE IF click is on Pick Variables button THEN
+            IF data equals NULL THEN
+                DISPLAY "Please load a CSV file first" in red at 650
+                ADD message to messages
+            ELSE
+                SET variables to result of getVariables(data)
+                SET selectedVars to result of selectVariables(variables)
+                CREATE comma-separated list varList from selectedVars
+                DISPLAY "Selected: " + varList in white at 650
+                ADD message to messages
+            END IF
+            
+        ELSE IF click is on Choose Visualization button THEN
+            IF data equals NULL THEN
+                DISPLAY "Please load a CSV file first" in red at 650
+                ADD message to messages
+            ELSE
+                SET selectedViz to result of selectVisualization()
+                CREATE dictionary vizNames with bar, line, scatter mappings
+                DISPLAY "Visualization: " + vizNames[selectedViz] in white at 650
+                ADD message to messages
+            END IF
+            
+        ELSE IF click is on Plot button THEN
+            IF data equals NULL THEN
+                DISPLAY "Please load a CSV file first" in red at 650
+                ADD message to messages
+            ELSE IF selectedVars equals NULL THEN
+                DISPLAY "Please select variables first" in red at 650
+                ADD message to messages
+            ELSE IF selectedViz equals NULL THEN
+                DISPLAY "Please choose a visualization type" in red at 650
+                ADD message to messages
+            ELSE
+                CALL createPlot(data, selectedVars, selectedViz)
+                DISPLAY "Plot generated successfully" in white at 650
+                ADD message to messages
+            END IF
+            
+        ELSE IF click is on Swap File button THEN
+            SET data to NULL
+            SET selectedVars to NULL
+            SET selectedViz to NULL
+            DISPLAY "Ready to load new file" in white at 650
+            ADD message to messages
+            
+        ELSE IF click is on Exit button THEN
+            EXIT loop
+        END IF
+    UNTIL forever
+    
+    CLOSE window
+END FUNCTION
+
+
+IF this is the main program THEN
+    CALL main()
+END IF
+
+END ALGORITHM
